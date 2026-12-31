@@ -74,6 +74,12 @@ body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none
 .info{max-width:640px;margin:48px auto 0;text-align:center;color:var(--soft)}
 .info a{color:#35c4ff;font-weight:800}
 *{cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='-16 -16 32 32' fill='none' stroke-linecap='round'%3E%3Cpath d='M0-13V13M-11.3-6.5L11.3 6.5M-11.3 6.5L11.3-6.5M-4-12L0-8L4-12M-4 12L0 8L4 12' stroke='%230a4dff' stroke-width='4'/%3E%3Cpath d='M0-13V13M-11.3-6.5L11.3 6.5M-11.3 6.5L11.3-6.5M-4-12L0-8L4-12M-4 12L0 8L4 12' stroke='white' stroke-width='1.8'/%3E%3C/svg%3E") 16 16,auto!important}
+#grid article.track{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 16px}
+#grid article.track[hidden]{display:none}
+.track h2{flex:1 1 140px;margin:0}
+.track audio{flex:2 1 260px;width:auto;margin:0;height:40px}
+.track a.dl{margin:0;width:auto;padding:10px 16px}
+.track .vote{margin:0}
 </style></head>
 <body><main>
 <header>
@@ -146,9 +152,20 @@ async function load() {
   for (const rel of all) {
     const pics = rel.assets.filter(a => /\.(jpe?g|png|webp|gif)$/i.test(a.name));
     const sounds = rel.assets.filter(a => /\.(mp3|wav|m4a|ogg)$/i.test(a.name));
-    const files = rel.assets.filter(a => !pics.includes(a));
-    if (rel.draft || !files.length) continue;
+    const files = rel.assets.filter(a => !pics.includes(a) && !sounds.includes(a));
+    if (rel.draft || (!files.length && !sounds.length)) continue;
     const title = rel.name || rel.tag_name;
+    const text = `${title} ${rel.body || ''}`.toLowerCase();
+    sounds.forEach((a, i) => {
+      const row = el('article', {className: 'track'},
+        el('h2', {textContent: sounds.length > 1 ? `${title} ${i + 1}` : title}),
+        el('audio', {controls: true, preload: 'none', src: a.browser_download_url}),
+        el('a', {className: 'dl', href: a.browser_download_url, textContent: `Lataa (${size(a.size)})`}));
+      if (!files.length && i === 0) row.append(voteRow(String(rel.id)));
+      row.dataset.audio = 1; row.dataset.text = text;
+      grid.append(row);
+    });
+    if (!files.length) continue;
     // Ensin kuva projektista (esim. pack1.png), sitten julkaisun liite.
     const sources = [encodeURIComponent(rel.tag_name) + '.png', ...pics.map(p => p.browser_download_url)];
     const pic = el('img', {className: 'pic', alt: ''});
@@ -161,15 +178,13 @@ async function load() {
     if (rel.body) body.append(el('p', {textContent: rel.body.replace(/#\S+/g, '').trim().slice(0, 80)}));
     files.forEach((f, i) => body.append(el('a', {className: 'dl', href: f.browser_download_url,
       textContent: `Lataa${files.length > 1 ? ' osa ' + (i + 1) : ''} (${size(f.size)})`})));
-    sounds.forEach(a => body.append(el('audio', {controls: true, preload: 'none', src: a.browser_download_url})));
     body.append(voteRow(String(rel.id)));
     const card = el('article', {}, pic, body);
-    if (sounds.length) card.dataset.audio = 1;
-    card.dataset.text = `${title} ${rel.body || ''}`.toLowerCase();
+    card.dataset.text = text;
     grid.append(card);
   }
-  document.getElementById('count').textContent = `${grid.children.length} pakettia`;
-  msg.textContent = grid.children.length ? '' : 'Packeja ei ole vielä lisätty.';
+  document.getElementById('count').textContent = `${grid.querySelectorAll('article:not(.track)').length} pakettia`;
+  filter();
 }
 
 const q = document.getElementById('q'), req = document.getElementById('req'), status = document.getElementById('status');
@@ -179,10 +194,10 @@ function filter() {
   req.hidden = !asking; grid.hidden = q.hidden = msg.hidden = asking;
   let shown = 0;
   for (const c of grid.children) {
-    c.hidden = !(c.dataset.text.includes(q.value.toLowerCase()) && (tab !== 'Audiot' || c.dataset.audio));
+    c.hidden = !(c.dataset.text.includes(q.value.toLowerCase()) && (tab === 'Audiot') === !!c.dataset.audio);
     shown += !c.hidden;
   }
-  msg.textContent = shown || !grid.children.length ? '' : tab === 'Audiot' && !q.value ? 'Audioita ei ole vielä lisätty.' : 'Tällä haulla ei löytynyt paketteja.';
+  msg.textContent = shown ? '' : q.value ? 'Tällä haulla ei löytynyt mitään.' : tab === 'Audiot' ? 'Audioita ei ole vielä lisätty.' : 'Packeja ei ole vielä lisätty.';
 }
 q.oninput = filter;
 for (const name of ['Paketit', 'Audiot', 'Pyynnöt']) {
