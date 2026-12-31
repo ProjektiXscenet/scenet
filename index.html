@@ -109,6 +109,7 @@ const API = '';
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
 const post = async (path, data) => { const r = await fetch(API + path, {method: 'POST', body: JSON.stringify(data)}); if (!r.ok) throw Error(r.status); return r.json(); };
 let votes = {};
+const thumb = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10h4v11H2zM8 21V10l5-8c2 0 3 1.500 2.500 3.500L14.500 9H20c1.500 0 2.500 1.300 2 2.800l-2.500 7.700c-.4 1-1.200 1.500-2.200 1.500z"/></svg>';
 
 function voteRow(id) {
   let mine = +store('vote' + id) || 0;
@@ -202,7 +203,7 @@ req.onsubmit = async e => {
   catch (err) { status.textContent = err.message === '429' ? 'Odota minuutti ennen uutta pyyntöä.' : 'Lähetys ei onnistunut. Yritä uudelleen.'; }
   send.disabled = false;
 };
-load().catch(() => msg.textContent = '');
+load().catch(e => { console.error(e); msg.textContent = ''; });
 
 // Klikkausääni ja -efekti
 const snd = document.getElementById('snd');
