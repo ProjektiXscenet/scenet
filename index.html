@@ -54,12 +54,8 @@ article[hidden]{display:none}
 h2{font-size:17px}
 nav .dc{margin-left:auto;display:flex;gap:8px;align-items:center;padding:9px 16px;border-radius:999px;background:#5865f2;color:#fff;text-decoration:none;font-weight:800}
 .dc svg{width:22px;height:22px;fill:currentColor}
-#snd,.vote button,#req button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid #2b3550;background:#12151f;color:#f2f4f8;padding:8px 14px}
+#snd,#req button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid #2b3550;background:#12151f;color:#f2f4f8;padding:8px 14px}
 .tt{display:inline-block;margin:18px 0 0;padding:8px 16px;border-radius:999px;border:1px dashed #35c4ff;color:#f2f4f8;text-decoration:none}
-.vote{display:flex;gap:6px;margin-top:10px}
-.vote button{display:flex;gap:6px;align-items:center;justify-content:center;padding:6px 12px;font-weight:800;min-width:44px}
-.vote svg{width:16px;height:16px;fill:currentColor}
-.vote [aria-pressed=true]{background:#0a4dff;border-color:#35c4ff}
 audio{width:100%;margin-top:8px}
 #req{max-width:560px;margin-top:28px;display:grid;gap:14px}
 #req[hidden],#grid[hidden],#q[hidden]{display:none}
@@ -79,7 +75,11 @@ body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none
 .track h2{flex:1 1 140px;margin:0}
 .track audio{flex:2 1 260px;width:auto;margin:0;height:40px}
 .track a.dl{margin:0;width:auto;padding:10px 16px}
-.track .vote{margin:0}
+#ask{width:min(420px,calc(100% - 32px));padding:24px;border:1px solid #1b2a4a;border-radius:18px;background:#0d1018;color:#f2f4f8;text-align:center}
+#ask::backdrop{background:#000c}
+#ask h2{font-size:22px;margin-bottom:12px}
+#ask button{font:inherit;cursor:pointer;border-radius:999px;border:1px solid #2b3550;background:#12151f;color:#f2f4f8;padding:8px 22px;margin:4px}
+#ask a.dl[hidden]{display:none}
 </style></head>
 <body><main>
 <header>
@@ -103,6 +103,15 @@ body::before{content:"";position:fixed;inset:-20%;z-index:-1;pointer-events:none
 </form>
 <p class="info">Paketteja päivitetään uusimpaan versioon, kun mahdollista, ja siitä ilmoitetaan Discordissa. Joistain paketeista puuttuu olennaisia klippejä. Jos haluat täydentää niitä, <a href="https://discord.gg/YgAzQjsMm4" target="_blank" rel="noopener">laita ticket Discordiin</a>! Täydennämme niitä myös itse, kun on aikaa.</p>
 </main>
+<dialog id="ask" aria-labelledby="ask-title">
+<h2 id="ask-title">Muista tägätä TikTokissa @editkanava 💙</h2>
+<p>Jos käytät pakettia editissä, tägää <b>@editkanava</b>.</p>
+<p><b>Ymmärsitkö?</b></p>
+<button type="button" id="yes">Kyllä</button><button type="button" id="no">En</button>
+<p id="answer" role="status"></p>
+<a class="dl" id="go" hidden>Lataa</a>
+<button type="button" id="close">Sulje</button>
+</dialog>
 <footer>@Projekti X omistaa tämän sivun</footer>
 <script>
 // Jos sivu on osoitteessa KÄYTTÄJÄ.github.io/PROJEKTI, tähän ei tarvitse koskea.
@@ -114,33 +123,11 @@ REPO ||= location.pathname.split('/')[1] || location.hostname;
 const API = '';
 const store = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} };
 const post = async (path, data) => { const r = await fetch(API + path, {method: 'POST', body: JSON.stringify(data)}); if (!r.ok) throw Error(r.status); return r.json(); };
-let votes = {};
-const thumb = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 10h4v11H2zM8 21V10l5-8c2 0 3 1.500 2.500 3.500L14.500 9H20c1.500 0 2.500 1.300 2 2.800l-2.500 7.700c-.4 1-1.200 1.500-2.200 1.500z"/></svg>';
-
-function voteRow(id) {
-  let mine = +store('vote' + id) || 0;
-  const make = (v, label) => el('button', {type: 'button', ariaLabel: label, onclick: async () => {
-    const old = mine; mine = mine === v ? 0 : v; draw();
-    try { if (API) votes[id] = (await post('/vote', {id, v: mine}))[id]; store('vote' + id, mine); }
-    catch { mine = old; }
-    draw();
-  }});
-  const up = make(1, 'Tykkää'), down = make(-1, 'En tykkää');
-  down.innerHTML = thumb; down.firstChild.style.transform = 'rotate(180deg)';
-  function draw() {
-    up.innerHTML = thumb; up.append(String(API ? votes[id]?.[0] || 0 : mine === 1 ? 1 : 0));
-    up.setAttribute('aria-pressed', mine === 1); down.setAttribute('aria-pressed', mine === -1);
-  }
-  draw();
-  return el('div', {className: 'vote'}, up, down);
-}
-
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const msg = document.getElementById('msg'), grid = document.getElementById('grid');
 const size = b => b > 1e9 ? (b / 1e9).toFixed(1) + ' Gt' : Math.max(1, Math.round(b / 1e6)) + ' Mt';
 
 async function load() {
-  if (API) votes = await fetch(API + '/votes').then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const all = [];
   for (let page = 1; ; page++) {
     const r = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/releases?per_page=100&page=${page}`);
@@ -161,7 +148,6 @@ async function load() {
         el('h2', {textContent: sounds.length > 1 ? `${title} ${i + 1}` : title}),
         el('audio', {controls: true, preload: 'none', src: a.browser_download_url}),
         el('a', {className: 'dl', href: a.browser_download_url, textContent: `Lataa (${size(a.size)})`}));
-      if (!files.length && i === 0) row.append(voteRow(String(rel.id)));
       row.dataset.audio = 1; row.dataset.text = text;
       grid.append(row);
     });
@@ -178,7 +164,6 @@ async function load() {
     if (rel.body) body.append(el('p', {textContent: rel.body.replace(/#\S+/g, '').trim().slice(0, 80)}));
     files.forEach((f, i) => body.append(el('a', {className: 'dl', href: f.browser_download_url,
       textContent: `Lataa${files.length > 1 ? ' osa ' + (i + 1) : ''} (${size(f.size)})`})));
-    body.append(voteRow(String(rel.id)));
     const card = el('article', {}, pic, body);
     card.dataset.text = text;
     grid.append(card);
@@ -219,6 +204,21 @@ req.onsubmit = async e => {
   send.disabled = false;
 };
 load().catch(e => { console.error(e); msg.textContent = ''; });
+
+// Tägäysmuistutus ennen latausta
+const ask = document.getElementById('ask'), go = document.getElementById('go'), answer = document.getElementById('answer');
+grid.addEventListener('click', e => {
+  const link = e.target.closest('a.dl');
+  if (!link) return;
+  e.preventDefault();
+  go.href = link.href; go.textContent = link.textContent; go.hidden = true;
+  answer.textContent = '';
+  ask.showModal();
+});
+document.getElementById('yes').onclick = () => { answer.textContent = 'Hienoa, kiitos!'; go.hidden = false; };
+document.getElementById('no').onclick = () => { answer.textContent = 'Lue viesti uudelleen ja vastaa sitten.'; go.hidden = true; };
+document.getElementById('close').onclick = () => ask.close();
+go.onclick = () => setTimeout(() => ask.close(), 100);
 
 // Klikkausääni ja -efekti
 const snd = document.getElementById('snd');
